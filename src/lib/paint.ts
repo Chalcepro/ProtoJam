@@ -41,17 +41,61 @@ const stopsCss = (f: FillLayer, scale = 1) =>
   (f.gradient?.stops || []).map(st => `${rgba(st.color, f.opacity)} ${st.offset * scale}%`).join(', ');
 
 type Layer = { image: string; size: string; position: string; repeat: string; blend: string };
+type Pt = { x: number; y: number };
 
-// One fill as CSS background layers (a diamond takes four).
-export const fillLayers = (f: FillLayer): Layer[] => {
+// The gradient's two handles (0-1 of the box). Unset ones come from the angle:
+// linear runs edge to edge through the middle the way CSS draws an angle,
+// radial goes from the centre to the right edge, angular from the centre
+// out along its start angle.
+export const gradPoints = (f: FillLayer, w: number, h: number): { from: Pt; to: Pt } => {
+  const g = f.gradient;
+  if (g?.from && g?.to) return { from: g.from, to: g.to };
+  const a = ((g?.angle ?? 180) * Math.PI) / 180;
+  if (f.type === 'linear') {
+    const L = Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a));
+    const dx = (Math.sin(a) * L) / 2 / w, dy = (-Math.cos(a) * L) / 2 / h;
+    return { from: { x: .5 - dx, y: .5 - dy }, to: { x: .5 + dx, y: .5 + dy } };
+  }
+  if (f.type === 'angular') return { from: { x: .5, y: .5 }, to: { x: .5 + Math.sin(a) * .5, y: .5 - Math.cos(a) * .5 } };
+  return { from: { x: .5, y: .5 }, to: { x: 1, y: .5 } };
+};
+
+// A linear gradient from point to point, as CSS (which only knows an angle and
+// a line through the middle): the stops are moved to where the points fall on it.
+const linearCss = (f: FillLayer, w: number, h: number) => {
+  const { from, to } = gradPoints(f, w, h);
+  const dx = (to.x - from.x) * w, dy = (to.y - from.y) * h;
+  const a = Math.atan2(dx, -dy);                      // CSS: 0 = up, clockwise
+  const n = { x: Math.sin(a), y: -Math.cos(a) };
+  const L = Math.abs(w * n.x) + Math.abs(h * n.y) || 1;
+  const t = (p: Pt) => (((p.x - .5) * w * n.x + (p.y - .5) * h * n.y) / L + .5) * 100;
+  const t0 = t(from), t1 = t(to);
+  const stops = (f.gradient?.stops || []).map(st => `${rgba(st.color, f.opacity)} ${(t0 + (st.offset / 100) * (t1 - t0)).toFixed(2)}%`).join(', ');
+  return `linear-gradient(${((a * 180) / Math.PI).toFixed(2)}deg, ${stops})`;
+};
+
+// One fill as CSS background layers (a diamond takes four). w / h = the box's
+// size, so dragged gradient handles land where they were dropped.
+export const fillLayers = (f: FillLayer, w = 100, h = 100): Layer[] => {
   const blend = f.blendMode && f.blendMode !== 'normal' ? f.blendMode : 'normal';
   const one = (image: string, size = '100% 100%', position = '0 0', repeat = 'no-repeat'): Layer => ({ image, size, position, repeat, blend });
   const angle = f.gradient?.angle ?? 180;
+  const placed = !!(f.gradient?.from && f.gradient?.to);
   switch (f.type) {
     case 'solid': { const c = rgba(f.color, f.opacity); return [one(`linear-gradient(${c}, ${c})`)]; }
-    case 'linear': return [one(`linear-gradient(${angle}deg, ${stopsCss(f)})`)];
-    case 'radial': return [one(`radial-gradient(farthest-side, ${stopsCss(f)})`)];
-    case 'angular': return [one(`conic-gradient(from ${angle}deg, ${stopsCss(f)})`)];
+    case 'linear': return [one(placed ? linearCss(f, w, h) : `linear-gradient(${angle}deg, ${stopsCss(f)})`)];
+    case 'radial': {
+      if (!placed) return [one(`radial-gradient(farthest-side, ${stopsCss(f)})`)];
+      const { from, to } = gradPoints(f, w, h);
+      const r = Math.max(1, Math.hypot((to.x - from.x) * w, (to.y - from.y) * h));
+      return [one(`radial-gradient(circle ${r.toFixed(1)}px at ${(from.x * 100).toFixed(2)}% ${(from.y * 100).toFixed(2)}%, ${stopsCss(f)})`)];
+    }
+    case 'angular': {
+      if (!placed) return [one(`conic-gradient(from ${angle}deg, ${stopsCss(f)})`)];
+      const { from, to } = gradPoints(f, w, h);
+      const a = (Math.atan2((to.x - from.x) * w, -(to.y - from.y) * h) * 180) / Math.PI;
+      return [one(`conic-gradient(from ${a.toFixed(2)}deg at ${(from.x * 100).toFixed(2)}% ${(from.y * 100).toFixed(2)}%, ${stopsCss(f)})`)];
+    }
     case 'diamond': {
       // four quarters, each a gradient from the middle out to its corner:
       // halfway along it is the edge, so the stops are squeezed into 0-50%
@@ -72,8 +116,8 @@ export const fillLayers = (f: FillLayer): Layer[] => {
 };
 
 // A fill list as one CSS background (top fill first, as CSS lists them).
-export const fillsCss = (fills: FillLayer[]): React.CSSProperties => {
-  const layers = fills.filter(f => f.visible).flatMap(fillLayers);
+export const fillsCss = (fills: FillLayer[], w = 100, h = 100): React.CSSProperties => {
+  const layers = fills.filter(f => f.visible).flatMap(f => fillLayers(f, w, h));
   if (!layers.length) return { backgroundImage: 'none', backgroundColor: 'transparent' };
   return {
     backgroundColor: 'transparent',

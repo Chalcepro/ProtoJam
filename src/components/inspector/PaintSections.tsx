@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as Icons from 'lucide-react';
 import { NumberInput } from './NumberInput';
 import { BlendPicker } from './BlendPicker';
@@ -40,6 +40,12 @@ export const FillsSection: React.FC<{ element: UIElement; update: (s: Partial<El
   const [open, setOpen] = useState<string | null>(null);
   const fills = fillsOf(element);
   const letters = paintsLetters(element);
+  // an open gradient shows its handles on the canvas (GradientHandles)
+  const openGrad = fills.find(f => f.id === open && (f.type === 'linear' || f.type === 'radial' || f.type === 'angular'));
+  useEffect(() => {
+    useProjectStore.getState().setEditingFill(openGrad ? { elementId: element.id, fillId: openGrad.id } : null);
+    return () => useProjectStore.getState().setEditingFill(null);
+  }, [element.id, openGrad?.id]);
   // Saved as a list; a single plain colour stays the simple fill/text colour
   // so variables, components and everything else keep working with it.
   const save = (next: FillLayer[]) => {
@@ -132,6 +138,47 @@ const AreaFills: React.FC<{ element: UIElement; update: (s: Partial<ElementStyle
   );
 };
 
+type Stop = { offset: number; color: string };
+
+// The colour at a point between the stops (for a stop added by clicking the bar).
+const colourAt = (stops: Stop[], at: number) => {
+  const s = [...stops].sort((a, b) => a.offset - b.offset);
+  const hi = s.findIndex(x => x.offset >= at);
+  if (hi <= 0) return (hi === 0 ? s[0] : s[s.length - 1])?.color || '#ffffff';
+  const a = s[hi - 1], b = s[hi], t = (at - a.offset) / ((b.offset - a.offset) || 1);
+  const ch = (c: string, i: number) => parseInt(hex6(c).slice(1 + i * 2, 3 + i * 2), 16);
+  return '#' + [0, 1, 2].map(i => Math.round(ch(a.color, i) + (ch(b.color, i) - ch(a.color, i)) * t).toString(16).padStart(2, '0')).join('');
+};
+
+// Figma's stop bar: the gradient as a strip with a knob per stop. Drag a knob
+// along it, click the strip to add a stop there, drag a knob off it (down) to remove it.
+const StopBar: React.FC<{ stops: Stop[]; onChange: (s: Stop[]) => void }> = ({ stops, onChange }) => {
+  const bar = useRef<HTMLDivElement>(null);
+  const at = (x: number) => { const r = bar.current!.getBoundingClientRect(); return Math.max(0, Math.min(100, Math.round(((x - r.left) / r.width) * 100))); };
+  const drag = (k: number, e: React.PointerEvent) => {
+    e.stopPropagation(); e.preventDefault();
+    let cur = stops;
+    const move = (ev: PointerEvent) => {
+      const off = bar.current!.getBoundingClientRect().bottom + 28 < ev.clientY && stops.length > 2;
+      cur = off ? stops.filter((_, j) => j !== k) : stops.map((s, j) => j === k ? { ...s, offset: at(ev.clientX) } : s);
+      onChange(cur);
+    };
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); onChange([...cur].sort((a, b) => a.offset - b.offset)); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  };
+  return (
+    <div ref={bar} className="relative h-4 rounded cursor-copy select-none" title="Click to add a stop; drag a knob to move it, or down off the bar to remove it"
+         style={{ background: `linear-gradient(90deg, ${[...stops].sort((a, b) => a.offset - b.offset).map(st => `${st.color} ${st.offset}%`).join(', ')})` }}
+         onPointerDown={e => { const o = at(e.clientX); onChange([...stops, { offset: o, color: colourAt(stops, o) }].sort((a, b) => a.offset - b.offset)); }}>
+      {stops.map((st, k) => (
+        <div key={k} onPointerDown={e => drag(k, e)} title={`${st.color} at ${st.offset}%`}
+             className="absolute top-1/2 w-3 h-3 -ml-1.5 -mt-1.5 rounded-full border-2 border-white shadow cursor-ew-resize"
+             style={{ left: `${st.offset}%`, background: st.color, boxShadow: '0 0 0 1px rgba(0,0,0,.5)' }} />
+      ))}
+    </div>
+  );
+};
+
 const PaintEditor: React.FC<{ f: FillLayer; onChange: (p: Partial<FillLayer>) => void; preview: (p: Partial<FillLayer> | null) => void; letters: boolean; canUp: boolean; canDown: boolean; move: (d: -1 | 1) => void; types?: FillLayer['type'][] }> =
   ({ f, onChange, preview, letters, canUp, canDown, move, types }) => {
   const file = useRef<HTMLInputElement>(null);
@@ -185,8 +232,8 @@ const PaintEditor: React.FC<{ f: FillLayer; onChange: (p: Partial<FillLayer>) =>
               <span>°</span>
             </label>
           )}
-          {/* the stops, left to right */}
-          <div className="h-3 rounded" style={{ background: `linear-gradient(90deg, ${stops.map(st => `${st.color} ${st.offset}%`).join(', ')})` }} />
+          {/* the stops, left to right: drag a knob to move it, click the bar to add one */}
+          <StopBar stops={stops} onChange={next => onChange({ gradient: { ...f.gradient, stops: next } })} />
           {stops.map((st, k) => (
             <div key={k} className="flex items-center gap-1.5">
               <input type="color" value={hex6(st.color)} onChange={e => onChange({ gradient: { ...f.gradient, stops: stops.map((x, j) => j === k ? { ...x, color: e.target.value } : x) } })}

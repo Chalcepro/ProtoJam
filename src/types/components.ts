@@ -157,6 +157,11 @@ export interface FillLayer {
   gradient?: {
     angle?: number;
     stops: { offset: number; color: string }[];
+    // Where the gradient runs, as dragged on the canvas (Figma's handles), in
+    // 0-1 of the box. Linear: start to end. Radial: centre to edge. Angular:
+    // centre, and the direction it starts in. Unset = worked out from angle.
+    from?: { x: number; y: number };
+    to?: { x: number; y: number };
   };
   imageSrc?: string;
   videoSrc?: string;

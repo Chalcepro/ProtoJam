@@ -7,6 +7,7 @@ import { needsOutline } from '../../lib/corners';
 import { inFlow, originOf, pickTarget } from '../../lib/tree';
 import { showSnap, snapAxis, snapLine, snapTargets, type Hit, type SnapLine } from '../../lib/snap';
 import { startGesture } from '../../lib/gesture';
+import { GradientHandles } from './GradientHandles';
 
 interface TransformSelectionBoxProps {
   element: UIElement;
@@ -356,6 +357,7 @@ export const TransformSelectionBox: React.FC<TransformSelectionBoxProps> = ({ el
       {onPress && !editing && <div data-sel-body className="absolute inset-0" style={{ pointerEvents: 'auto' }}
                        onPointerDown={handleBodyDown} onDoubleClick={handleBodyDouble} />}
       {renderShapeOutline()}
+      <GradientHandles element={element} w={Number(style.width) || 1} h={Number(style.height) || 1} zoom={z} />
 
       {rotZone('sw', 0, { left: -R, bottom: -R })}
       {rotZone('nw', 90, { left: -R, top: -R })}

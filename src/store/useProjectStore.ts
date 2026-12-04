@@ -102,6 +102,8 @@ export interface ProjectState {
 
   // Direct Inline Text Editing
   inlineEditingElementId: string | null;
+  // the gradient fill whose paint editor is open: its handles show on the canvas
+  editingFill: { elementId: string; fillId: string } | null;
 
   // Prototype Wiring State
   isWiring: boolean;
@@ -151,6 +153,7 @@ export interface ProjectState {
 
   // Inline Text Editing
   setInlineEditingElementId: (id: string | null) => void;
+  setEditingFill: (f: { elementId: string; fillId: string } | null) => void;
 
   // Frame CRUD & Layer Controls
   addFrame: (preset: DevicePreset, x?: number, y?: number) => string;
@@ -461,6 +464,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   // Inline text
   inlineEditingElementId: null,
+  editingFill: null,
 
   isWiring: false,
   wireSourceElementId: null,
@@ -617,6 +621,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   setHoveredElement: (id) => set({ hoveredElementId: id }),
   setHoveredFrame: (id) => set({ hoveredFrameId: id }),
   setInlineEditingElementId: (id) => set({ inlineEditingElementId: id }),
+  setEditingFill: (f) => set({ editingFill: f }),
 
   // Frame Actions
   addFrame: (preset, x, y) => {

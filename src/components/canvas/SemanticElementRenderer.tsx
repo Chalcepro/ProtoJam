@@ -187,7 +187,7 @@ export const SemanticElementRenderer: React.FC<SemanticElementRendererProps> = (
 
     // Figma-style Fill / Stroke lists (once edited): layered backgrounds, and
     // strokes as rings that never change the box's size
-    if (style.fills && !paintsLetters(element)) { delete css.background; Object.assign(css, fillsCss(style.fills)); }
+    if (style.fills && !paintsLetters(element)) { delete css.background; Object.assign(css, fillsCss(style.fills, Number(style.width) || 100, Number(style.height) || 100)); }
     if (style.strokes) {
       // blended ones are drawn on top (strokeOverlays); per-side / gradient ones by SideStrokes
       const sc = strokesCss(style.strokes.filter(x => !blended(x) && isPlainStroke(x)));
@@ -205,7 +205,7 @@ export const SemanticElementRenderer: React.FC<SemanticElementRendererProps> = (
   const fillStack = () => !videoFills ? null : (style.fills || []).filter(f => f.visible).slice().reverse().map(f => (
     <div key={f.id} className="absolute inset-0 overflow-hidden pointer-events-none"
          style={{ borderRadius: 'inherit', opacity: f.type === 'video' || f.type === 'image' ? f.opacity : undefined,
-                  mixBlendMode: blended(f) ? f.blendMode : undefined, ...(f.type === 'video' ? {} : fillsCss([f])) }}>
+                  mixBlendMode: blended(f) ? f.blendMode : undefined, ...(f.type === 'video' ? {} : fillsCss([f], Number(style.width) || 100, Number(style.height) || 100)) }}>
       {f.type === 'video' && <VideoView element={{ ...element, semanticProps: { videoSrc: f.videoSrc } }}
                                         style={{ width: '100%', height: '100%', objectFit: f.fit === 'fit' ? 'contain' : 'cover' }} />}
     </div>
