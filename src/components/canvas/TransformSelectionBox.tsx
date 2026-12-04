@@ -120,6 +120,17 @@ export const TransformSelectionBox: React.FC<TransformSelectionBoxProps> = ({ el
 
     const onPointerMove = (moveEvent: PointerEvent) => {
       if (!moved && isText) updateElementStyle(element.id, { textResize: sy ? 'fixed' : 'autoHeight', autoSize: false });
+      // Pulling a side by hand fixes that side, as in Figma: a container that
+      // hugged its children, or a child that filled its parent, would otherwise
+      // be measured straight back to its old size. Its own 'fill' children then
+      // stretch and shrink with it.
+      if (!moved) {
+        const own = style.autoLayout?.enabled ? style.autoLayout : null;
+        if (own &&((sx && own.sizingH === 'hug') || (sy && own.sizingV === 'hug')))
+          useProjectStore.getState().updateAutoLayout(element.id, { ...(sx && own.sizingH === 'hug' ? { sizingH: 'fixed' as const } : {}), ...(sy && own.sizingV === 'hug' ? { sizingV: 'fixed' as const } : {}) });
+        if ((sx && style.layoutSizingH === 'fill') || (sy && style.layoutSizingV === 'fill'))
+          updateElementStyle(element.id, { ...(sx && style.layoutSizingH === 'fill' ? { layoutSizingH: 'fixed' as const } : {}), ...(sy && style.layoutSizingV === 'fill' ? { layoutSizingV: 'fixed' as const } : {}) });
+      }
       moved = true;
       const mx = (moveEvent.clientX - startX) / zoom, my = (moveEvent.clientY - startY) / zoom;
       const dx = mx * cos + my * sin, dy = -mx * sin + my * cos;
