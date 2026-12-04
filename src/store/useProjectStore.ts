@@ -1268,18 +1268,31 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   alignSelectedElements: (alignment) => {
-    const { elements, selectedElementIds, pushHistory } = get();
-    if (selectedElementIds.length < 2) return;
+    const { elements, frames, selectedElementIds, pushHistory } = get();
+    // things placed by their parent's auto layout can't be moved by hand
+    const selected = elements.filter(e => selectedElementIds.includes(e.id) && !inFlow(e, elements, frames));
+    if (!selected.length) return;
 
-    const selected = elements.filter(e => selectedElementIds.includes(e.id));
-    let minX = Math.min(...selected.map(e => Number(e.style.x)));
-    let maxX = Math.max(...selected.map(e => Number(e.style.x) + Number(e.style.width)));
-    let minY = Math.min(...selected.map(e => Number(e.style.y)));
-    let maxY = Math.max(...selected.map(e => Number(e.style.y) + Number(e.style.height)));
+    let minX: number, maxX: number, minY: number, maxY: number;
+    if (selected.length === 1) {
+      // One thing on its own lines up inside its parent (the frame or box it's in), as in Figma.
+      const pid = selected[0].parentId;
+      const parent = pid ? (frames.find(f => f.id === pid) ?? elements.find(e => e.id === pid)) : undefined;
+      if (!parent) return;
+      const pw = Number('style' in parent ? parent.style.width : parent.width);
+      const ph = Number('style' in parent ? parent.style.height : parent.height);
+      [minX, maxX, minY, maxY] = [0, pw, 0, ph];
+    } else {
+      minX = Math.min(...selected.map(e => Number(e.style.x)));
+      maxX = Math.max(...selected.map(e => Number(e.style.x) + Number(e.style.width)));
+      minY = Math.min(...selected.map(e => Number(e.style.y)));
+      maxY = Math.max(...selected.map(e => Number(e.style.y) + Number(e.style.height)));
+    }
+    const ids = new Set(selected.map(e => e.id));
 
     set((state) => ({
       elements: state.elements.map(el => {
-        if (!selectedElementIds.includes(el.id)) return el;
+        if (!ids.has(el.id)) return el;
         const w = Number(el.style.width);
         const h = Number(el.style.height);
         let newX = Number(el.style.x);
